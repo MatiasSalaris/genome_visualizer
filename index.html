@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Synthetic Genotype Generation — Interactive Trajectory</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="title">
+      <h1>Balancing Privacy &amp; Utility in Synthetic Genotype Data</h1>
+      <p class="subtitle">Interactive replay of the adaptive meta-algorithm &mdash;
+        watch each candidate dataset be accepted, rejected, or rolled back, and
+        see why the <em>final</em> dataset is different enough from the input.</p>
+    </div>
+    <div class="selectors">
+      <label>Dataset
+        <select id="sel-dataset"></select>
+      </label>
+      <label>Generator
+        <select id="sel-generator"></select>
+      </label>
+      <label>Utility metric
+        <span class="toggle" id="metric-toggle">
+          <button data-metric="mad_maf">MAD<sub>MAF</sub></button>
+          <button data-metric="pcc_ld" class="active">PCC<sub>LD</sub></button>
+        </span>
+      </label>
+      <label>&nbsp;
+        <button id="btn-add-dataset" class="add-dataset">+ Add dataset</button>
+      </label>
+    </div>
+  </header>
+
+  <section class="top-panels">
+    <div class="panel timeline-panel">
+      <div class="panel-head">
+        <h2>Optimization timeline</h2>
+        <span class="runlabel" id="run-label">run &mdash;</span>
+      </div>
+      <div id="timeline" class="plot"></div>
+      <div class="controls">
+        <button id="btn-play" class="primary">▶ Play</button>
+        <button id="btn-pause">❚❚</button>
+        <button id="btn-reset">↺</button>
+        <button id="btn-step-back">◀</button>
+        <button id="btn-step-fwd">▶</button>
+        <label class="speed">speed
+          <input id="speed" type="range" min="1" max="10" value="4" />
+        </label>
+        <input id="scrub" class="scrub" type="range" min="0" max="0" value="0" />
+      </div>
+    </div>
+
+    <div class="panel delta-panel">
+      <div class="panel-head"><h2>Candidate vs. final</h2></div>
+      <div id="delta-card" class="delta-card"></div>
+    </div>
+  </section>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="privacy" class="active">Privacy matrix</button>
+    <button data-tab="ld">LD matrix</button>
+    <button data-tab="pca">PCA overlay</button>
+    <button data-tab="fig3">Privacy–Utility</button>
+    <button data-tab="fig4">MAF fidelity</button>
+    <button data-tab="fig5">Consistency</button>
+  </nav>
+
+  <section id="dataset-preview">
+    <div class="panel-head"><h2>Dataset preview</h2>
+      <span class="runlabel" id="preview-meta"></span></div>
+    <div class="preview-grid">
+      <div id="preview-pie" class="plot tall"></div>
+      <div id="preview-heatmap" class="plot tall"></div>
+    </div>
+    <div id="preview-summary" class="ds-summary"></div>
+    <p class="explainer">Uploaded VCF dataset &mdash; preview only. It has no
+      optimization trajectory, so the timeline and matrix views are hidden. Switch
+      to a generated dataset to replay the meta-algorithm.</p>
+  </section>
+
+  <main>
+    <section class="tabpanel active" data-tab="privacy">
+      <p class="explainer">Each column is one run; each row is a synthetic
+        individual's privacy score <code>1 − p(t)</code> (dark = memorized /
+        too close to a real record). The <strong>minimum of each column is the
+        Privacy Gain</strong> plotted above. Columns below the threshold contour
+        are exactly the runs that were rolled back.</p>
+      <div id="privacy-matrix" class="plot tall"></div>
+      <h3 class="spot-title">Weakest-link record &mdash; closest real match</h3>
+      <p class="explainer">The most vulnerable synthetic individual beside its
+        nearest real record. Highlighted cells differ. A memorizing candidate is
+        nearly identical (few highlights); the final model differs enough.</p>
+      <div id="spotlight" class="spotlight"></div>
+    </section>
+
+    <section class="tabpanel" data-tab="ld">
+      <p class="explainer">The LD variant×variant matrix &mdash; the
+        <strong>utility</strong> view. The final reproduces the block structure of
+        the real data; the difference panel stays dark. (This view cannot show
+        privacy — a copied dataset would match LD perfectly, which is why the
+        privacy matrix is also needed.)</p>
+      <div id="ld-matrix" class="plot tall"></div>
+    </section>
+
+    <section class="tabpanel" data-tab="pca">
+      <p class="explainer">Real cohort (grey, fixed) and the current run's
+        synthetic cohort (coloured) in PCA space. A good final cloud covers the
+        same shape (utility) without sitting on top of real points; red halos mark
+        synthetic near-duplicates of a real individual (a privacy leak).</p>
+      <div id="pca-overlay" class="plot tall"></div>
+    </section>
+
+    <section class="tabpanel" data-tab="fig3">
+      <p class="explainer">Final checkpoints of every generator across datasets.
+        Top-right is best (high utility, high privacy).</p>
+      <div id="fig3" class="plot tall"></div>
+    </section>
+
+    <section class="tabpanel" data-tab="fig4">
+      <p class="explainer">Generated vs. ground-truth minor allele frequency.
+        Points on the diagonal = perfect fidelity.</p>
+      <div id="fig4" class="plot tall"></div>
+    </section>
+
+    <section class="tabpanel" data-tab="fig5">
+      <p class="explainer">Consistency of the returned model across five
+        independent synthetic datasets.</p>
+      <div id="fig5" class="plot tall"></div>
+    </section>
+  </main>
+
+  <footer>
+    <span id="data-note"></span>
+  </footer>
+
+  <div id="ds-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="ds-title">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="ds-title">Add dataset</h2>
+        <button id="ds-cancel" class="modal-close" aria-label="Close">×</button>
+      </div>
+      <div class="modal-controls">
+        <label class="file-field">VCF file
+          <input id="ds-file" type="file" accept=".vcf" />
+        </label>
+        <label class="name-field">Dataset name
+          <input id="ds-name" type="text" placeholder="dataset" />
+        </label>
+        <span id="ds-status" class="ds-status-line"></span>
+      </div>
+      <div class="preview-grid">
+        <div id="ds-modal-pie" class="plot"></div>
+        <div id="ds-modal-heatmap" class="plot"></div>
+      </div>
+      <div id="ds-modal-summary" class="ds-summary"></div>
+      <div class="modal-actions">
+        <button id="ds-cancel-2" class="modal-cancel">Cancel</button>
+        <button id="ds-confirm" class="primary" disabled>Confirm &amp; use dataset</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/theme.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/datasetUpload.js"></script>
+  <script src="js/animation.js"></script>
+  <script src="js/timeline.js"></script>
+  <script src="js/privacyMatrix.js"></script>
+  <script src="js/spotlight.js"></script>
+  <script src="js/ldMatrix.js"></script>
+  <script src="js/pcaOverlay.js"></script>
+  <script src="js/figs.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
